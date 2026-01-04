@@ -1,0 +1,186 @@
+#%RAML 1.0
+title: ERP Order System API
+version: v1
+baseUri: https://api.company.com/erp/orders/{version}
+mediaType: application/json
+protocols:
+  - HTTPS
+
+documentation:
+  - title: API Purpose
+    content: |
+      Provides standardized access to order and invoice data from ERP systems.
+      This API abstracts ERP-specific tables and exposes a normalized contract
+      for Process APIs and Customer 360 aggregation.
+
+  - title: Source System
+    content: |
+      System of Record: ERP/Core system (SAP, Oracle, NetSuite)
+      Objects Exposed:
+      - Orders
+      - Invoices
+      - Payments (optional)
+
+securitySchemes:
+  client-id-auth:
+    type: x-client-credentials
+    description: Client ID and Client Secret enforcement via Anypoint API Manager
+    describedBy:
+      headers:
+        client_id:
+          type: string
+          required: true
+        client_secret:
+          type: string
+          required: true
+      responses:
+        401:
+          description: Unauthorized
+
+securedBy:
+  - client-id-auth
+
+types:
+
+  ERPOrder:
+    type: object
+    description: Normalized ERP order representation
+    properties:
+      orderId:
+        type: string
+        required: true
+        description: Unique order identifier in ERP
+      customerId:
+        type: string
+        required: true
+        description: Customer identifier
+      orderDate:
+        type: datetime
+      status:
+        type: string
+        enum: [Pending, Processing, Shipped, Completed, Cancelled]
+      totalAmount:
+        type: number
+      currency:
+        type: string
+      lineItems:
+        type: array
+        items:
+          type: object
+          properties:
+            itemId: string
+            description: string
+            quantity: number
+            price: number
+
+  ErrorResponse:
+    type: object
+    properties:
+      correlationId: string
+      errorCode: string
+      message: string
+      timestamp: datetime
+
+/orders:
+  description: ERP order collection
+
+  get:
+    description: Retrieve ERP orders with optional filters
+    queryParameters:
+      customerId?:
+        type: string
+        description: Filter by customerId
+      orderDateAfter?:
+        type: datetime
+        description: Retrieve orders after a specific date
+      status?:
+        type: string
+        description: Filter by order status
+    responses:
+      200:
+        body:
+          application/json:
+            type: ERPOrder[]
+      400:
+        body:
+          application/json:
+            type: ErrorResponse
+      500:
+        body:
+          application/json:
+            type: ErrorResponse
+
+  post:
+    description: Create a new order in ERP (via Process API orchestration)
+    body:
+      application/json:
+        type: ERPOrder
+        example:
+          orderId: ORD-1001
+          customerId: C12345
+          orderDate: "2026-01-03T10:30:00Z"
+          status: Pending
+          totalAmount: 450.75
+          currency: USD
+          lineItems:
+            - itemId: ITEM-001
+              description: "Laptop"
+              quantity: 1
+              price: 450.75
+    responses:
+      201:
+        description: Order created in ERP
+      400:
+        body:
+          application/json:
+            type: ErrorResponse
+      500:
+        body:
+          application/json:
+            type: ErrorResponse
+
+/orders/{orderId}:
+  uriParameters:
+    orderId:
+      type: string
+      required: true
+      description: ERP order unique identifier
+
+  get:
+    description: Retrieve a single order by orderId
+    responses:
+      200:
+        body:
+          application/json:
+            type: ERPOrder
+      404:
+        body:
+          application/json:
+            type: ErrorResponse
+      500:
+        body:
+          application/json:
+            type: ErrorResponse
+
+  patch:
+    description: Partially update an order in ERP
+    body:
+      application/json:
+        type: object
+        example:
+          status: Processing
+    responses:
+      200:
+        description: Order updated successfully
+      400:
+        body:
+          application/json:
+            type: ErrorResponse
+      404:
+        body:
+          application/json:
+            type: ErrorResponse
+      500:
+        body:
+          application/json:
+            type: ErrorResponse

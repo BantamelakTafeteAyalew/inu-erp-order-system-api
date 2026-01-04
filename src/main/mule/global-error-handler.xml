@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <!-- Global Error Handler -->
+    <error-handler name="global-error-handler" doc:name="Global Error Handler">
+
+        <!-- APIKIT: Bad Request (400) -->
+        <on-error-propagate type="APIKIT:BAD_REQUEST" logException="true" doc:name="On Error - Bad Request">
+            <ee:transform doc:name="Transform to Error Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    correlationId: correlationId default "N/A",
+    errorCode: "ERR-400",
+    message: "Bad Request - " ++ (error.description default "Invalid request data"),
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"}
+}]]></ee:set-payload>
+                </ee:message>
+                <ee:variables>
+                    <ee:set-variable variableName="httpStatus"><![CDATA[400]]></ee:set-variable>
+                </ee:variables>
+            </ee:transform>
+            <flow-ref name="log-error-subflow" doc:name="Log Error"/>
+        </on-error-propagate>
+
+        <!-- APIKIT: Not Found (404) -->
+        <on-error-propagate type="APIKIT:NOT_FOUND" logException="true" doc:name="On Error - Not Found">
+            <ee:transform doc:name="Transform to Error Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    correlationId: correlationId default "N/A",
+    errorCode: "ERR-404",
+    message: "Resource Not Found - " ++ (error.description default "The requested resource does not exist"),
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"}
+}]]></ee:set-payload>
+                </ee:message>
+                <ee:variables>
+                    <ee:set-variable variableName="httpStatus"><![CDATA[404]]></ee:set-variable>
+                </ee:variables>
+            </ee:transform>
+            <flow-ref name="log-error-subflow" doc:name="Log Error"/>
+        </on-error-propagate>
+
+        <!-- APIKIT: Method Not Allowed (405) -->
+        <on-error-propagate type="APIKIT:METHOD_NOT_ALLOWED" logException="true" doc:name="On Error - Method Not Allowed">
+            <ee:transform doc:name="Transform to Error Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    correlationId: correlationId default "N/A",
+    errorCode: "ERR-405",
+    message: "Method Not Allowed - " ++ (error.description default "The HTTP method is not supported for this resource"),
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"}
+}]]></ee:set-payload>
+                </ee:message>
+                <ee:variables>
+                    <ee:set-variable variableName="httpStatus"><![CDATA[405]]></ee:set-variable>
+                </ee:variables>
+            </ee:transform>
+            <flow-ref name="log-error-subflow" doc:name="Log Error"/>
+        </on-error-propagate>
+
+        <!-- APIKIT: Not Acceptable (406) -->
+        <on-error-propagate type="APIKIT:NOT_ACCEPTABLE" logException="true" doc:name="On Error - Not Acceptable">
+            <ee:transform doc:name="Transform to Error Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    correlationId: correlationId default "N/A",
+    errorCode: "ERR-406",
+    message: "Not Acceptable - " ++ (error.description default "The requested media type is not supported"),
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"}
+}]]></ee:set-payload>
+                </ee:message>
+                <ee:variables>
+                    <ee:set-variable variableName="httpStatus"><![CDATA[406]]></ee:set-variable>
+                </ee:variables>
+            </ee:transform>
+            <flow-ref name="log-error-subflow" doc:name="Log Error"/>
+        </on-error-propagate>
+
+        <!-- APIKIT: Unsupported Media Type (415) -->
+        <on-error-propagate type="APIKIT:UNSUPPORTED_MEDIA_TYPE" logException="true" doc:name="On Error - Unsupported Media Type">
+            <ee:transform doc:name="Transform to Error Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    correlationId: correlationId default "N/A",
+    errorCode: "ERR-415",
+    message: "Unsupported Media Type - " ++ (error.description default "The content type is not supported"),
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"}
+}]]></ee:set-payload>
+                </ee:message>
+                <ee:variables>
+                    <ee:set-variable variableName="httpStatus"><![CDATA[415]]></ee:set-variable>
+                </ee:variables>
+            </ee:transform>
+            <flow-ref name="log-error-subflow" doc:name="Log Error"/>
+        </on-error-propagate>
+
+        <!-- HTTP: Connectivity Error (503) -->
+        <on-error-propagate type="HTTP:CONNECTIVITY" logException="true" doc:name="On Error - HTTP Connectivity">
+            <ee:transform doc:name="Transform to Error Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    correlationId: correlationId default "N/A",
+    errorCode: "ERR-503",
+    message: "Service Unavailable - ERP system is not reachable",
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"}
+}]]></ee:set-payload>
+                </ee:message>
+                <ee:variables>
+                    <ee:set-variable variableName="httpStatus"><![CDATA[503]]></ee:set-variable>
+                </ee:variables>
+            </ee:transform>
+            <flow-ref name="log-error-subflow" doc:name="Log Error"/>
+        </on-error-propagate>
+
+        <!-- HTTP: Timeout Error (504) -->
+        <on-error-propagate type="HTTP:TIMEOUT" logException="true" doc:name="On Error - HTTP Timeout">
+            <ee:transform doc:name="Transform to Error Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    correlationId: correlationId default "N/A",
+    errorCode: "ERR-504",
+    message: "Gateway Timeout - ERP system did not respond in time",
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"}
+}]]></ee:set-payload>
+                </ee:message>
+                <ee:variables>
+                    <ee:set-variable variableName="httpStatus"><![CDATA[504]]></ee:set-variable>
+                </ee:variables>
+            </ee:transform>
+            <flow-ref name="log-error-subflow" doc:name="Log Error"/>
+        </on-error-propagate>
+
+        <!-- APP: Order Not Found (404) -->
+        <on-error-propagate type="APP:ORDER_NOT_FOUND" logException="true" doc:name="On Error - Order Not Found">
+            <ee:transform doc:name="Transform to Error Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    correlationId: correlationId default "N/A",
+    errorCode: "ERR-404",
+    message: "Order Not Found - " ++ (error.description default "The requested order does not exist"),
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"}
+}]]></ee:set-payload>
+                </ee:message>
+                <ee:variables>
+                    <ee:set-variable variableName="httpStatus"><![CDATA[404]]></ee:set-variable>
+                </ee:variables>
+            </ee:transform>
+            <flow-ref name="log-error-subflow" doc:name="Log Error"/>
+        </on-error-propagate>
+
+        <!-- APP: Validation Error (400) -->
+        <on-error-propagate type="APP:VALIDATION_ERROR" logException="true" doc:name="On Error - Validation Error">
+            <ee:transform doc:name="Transform to Error Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    correlationId: correlationId default "N/A",
+    errorCode: "ERR-400",
+    message: "Validation Error - " ++ (error.description default "Request validation failed"),
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"}
+}]]></ee:set-payload>
+                </ee:message>
+                <ee:variables>
+                    <ee:set-variable variableName="httpStatus"><![CDATA[400]]></ee:set-variable>
+                </ee:variables>
+            </ee:transform>
+            <flow-ref name="log-error-subflow" doc:name="Log Error"/>
+        </on-error-propagate>
+
+        <!-- Catch-All Error Handler (500) -->
+        <on-error-propagate type="ANY" logException="true" doc:name="On Error - Any">
+            <ee:transform doc:name="Transform to Error Response">
+                <ee:message>
+                    <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    correlationId: correlationId default "N/A",
+    errorCode: "ERR-500",
+    message: "Internal Server Error - " ++ (error.description default "An unexpected error occurred"),
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"}
+}]]></ee:set-payload>
+                </ee:message>
+                <ee:variables>
+                    <ee:set-variable variableName="httpStatus"><![CDATA[500]]></ee:set-variable>
+                </ee:variables>
+            </ee:transform>
+            <flow-ref name="log-error-subflow" doc:name="Log Error"/>
+        </on-error-propagate>
+
+    </error-handler>
+
+</mule>

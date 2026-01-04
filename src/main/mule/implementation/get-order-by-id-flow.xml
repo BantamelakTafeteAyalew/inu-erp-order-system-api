@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <!-- Get Order By ID Implementation Flow -->
+    <flow name="get-order-by-id-flow" doc:name="Get Order By ID Flow">
+        
+        <!-- Store URI parameter -->
+        <set-variable variableName="orderId" 
+                      value="#[attributes.uriParams.orderId]" 
+                      doc:name="Set Order ID"/>
+
+        <!-- Log ERP Request -->
+        <flow-ref name="log-erp-request-subflow" doc:name="Log ERP Request"/>
+
+        <!-- Call ERP Backend -->
+        <http:request method="GET" 
+                      config-ref="ERP_HTTP_Request_Config" 
+                      path="#['${erp.basePath}/orders/' ++ vars.orderId]"
+                      doc:name="Get Order from ERP">
+            <http:response-validator>
+                <http:success-status-code-validator values="200..299"/>
+            </http:response-validator>
+        </http:request>
+
+        <!-- Log ERP Response -->
+        <flow-ref name="log-erp-response-subflow" doc:name="Log ERP Response"/>
+
+        <!-- Check if order exists -->
+        <choice doc:name="Check Order Exists">
+            <when expression="#[payload == null or isEmpty(payload)]">
+                <raise-error type="APP:ORDER_NOT_FOUND" 
+                             description="#['Order with ID ' ++ vars.orderId ++ ' not found']" 
+                             doc:name="Raise Order Not Found"/>
+            </when>
+            <otherwise>
+                <!-- Transform ERP Response to Normalized Format -->
+                <flow-ref name="normalize-single-order-subflow" doc:name="Normalize Order"/>
+                <logger level="INFO" 
+                        message="#['Successfully retrieved order: ' ++ vars.orderId]" 
+                        doc:name="Log Success"/>
+            </otherwise>
+        </choice>
+
+    </flow>
+
+    <!-- Normalize Single Order Subflow -->
+    <sub-flow name="normalize-single-order-subflow" doc:name="Normalize Single Order Subflow">
+        <ee:transform doc:name="Transform to Normalized Order Format">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var order = payload
+---
+{
+    orderId: order.orderId default order.order_id default order.id,
+    customerId: order.customerId default order.customer_id,
+    orderDate: order.orderDate default order.order_date,
+    status: order.status default "Pending",
+    totalAmount: order.totalAmount default order.total_amount default 0,
+    currency: order.currency default "USD",
+    lineItems: (order.lineItems default order.line_items default []) map ((item) -> {
+        itemId: item.itemId default item.item_id default item.id,
+        description: item.description default item.desc default "",
+        quantity: item.quantity default item.qty default 0,
+        price: item.price default item.unit_price default 0
+    })
+}]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+    </sub-flow>
+
+</mule>

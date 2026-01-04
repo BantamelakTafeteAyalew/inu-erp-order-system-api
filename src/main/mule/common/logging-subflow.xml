@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <!-- Log Request Subflow -->
+    <sub-flow name="log-request-subflow" doc:name="Log Request Subflow">
+        <ee:transform doc:name="Build Request Log">
+            <ee:variables>
+                <ee:set-variable variableName="requestLog"><![CDATA[%dw 2.0
+output application/json
+---
+{
+    logType: "REQUEST",
+    correlationId: vars.correlationId default correlationId,
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"},
+    httpMethod: attributes.method default "N/A",
+    requestPath: attributes.requestPath default "N/A",
+    queryParams: attributes.queryParams default {},
+    uriParams: attributes.uriParams default {},
+    clientId: attributes.headers.client_id default "N/A",
+    contentType: attributes.headers.'content-type' default "N/A"
+}]]></ee:set-variable>
+            </ee:variables>
+        </ee:transform>
+        <logger level="INFO" 
+                message="#[vars.requestLog]" 
+                doc:name="Log Request"/>
+    </sub-flow>
+
+    <!-- Log Response Subflow -->
+    <sub-flow name="log-response-subflow" doc:name="Log Response Subflow">
+        <ee:transform doc:name="Build Response Log">
+            <ee:variables>
+                <ee:set-variable variableName="responseLog"><![CDATA[%dw 2.0
+output application/json
+---
+{
+    logType: "RESPONSE",
+    correlationId: vars.correlationId default correlationId,
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"},
+    httpStatus: vars.httpStatus default 200,
+    responseSize: sizeOf(payload default "") as String
+}]]></ee:set-variable>
+            </ee:variables>
+        </ee:transform>
+        <logger level="INFO" 
+                message="#[vars.responseLog]" 
+                doc:name="Log Response"/>
+    </sub-flow>
+
+    <!-- Log ERP Request Subflow -->
+    <sub-flow name="log-erp-request-subflow" doc:name="Log ERP Request Subflow">
+        <ee:transform doc:name="Build ERP Request Log">
+            <ee:variables>
+                <ee:set-variable variableName="erpRequestLog"><![CDATA[%dw 2.0
+output application/json
+---
+{
+    logType: "ERP_REQUEST",
+    correlationId: vars.correlationId default correlationId,
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"},
+    targetSystem: "ERP",
+    operation: "OUTBOUND_CALL"
+}]]></ee:set-variable>
+            </ee:variables>
+        </ee:transform>
+        <logger level="INFO" 
+                message="#[vars.erpRequestLog]" 
+                doc:name="Log ERP Request"/>
+    </sub-flow>
+
+    <!-- Log ERP Response Subflow -->
+    <sub-flow name="log-erp-response-subflow" doc:name="Log ERP Response Subflow">
+        <ee:transform doc:name="Build ERP Response Log">
+            <ee:variables>
+                <ee:set-variable variableName="erpResponseLog"><![CDATA[%dw 2.0
+output application/json
+---
+{
+    logType: "ERP_RESPONSE",
+    correlationId: vars.correlationId default correlationId,
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"},
+    targetSystem: "ERP",
+    responseStatus: "SUCCESS"
+}]]></ee:set-variable>
+            </ee:variables>
+        </ee:transform>
+        <logger level="INFO" 
+                message="#[vars.erpResponseLog]" 
+                doc:name="Log ERP Response"/>
+    </sub-flow>
+
+    <!-- Log Error Subflow -->
+    <sub-flow name="log-error-subflow" doc:name="Log Error Subflow">
+        <ee:transform doc:name="Build Error Log">
+            <ee:variables>
+                <ee:set-variable variableName="errorLog"><![CDATA[%dw 2.0
+output application/json
+---
+{
+    logType: "ERROR",
+    correlationId: vars.correlationId default correlationId,
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"},
+    errorType: error.errorType.namespace ++ ":" ++ error.errorType.identifier,
+    errorDescription: error.description default "Unknown error",
+    httpStatus: vars.httpStatus default 500
+}]]></ee:set-variable>
+            </ee:variables>
+        </ee:transform>
+        <logger level="ERROR" 
+                message="#[vars.errorLog]" 
+                doc:name="Log Error"/>
+    </sub-flow>
+
+</mule>

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <!-- Error Mapping Subflow - Maps various error types to standardized error responses -->
+    <sub-flow name="map-error-response-subflow" doc:name="Map Error Response Subflow">
+        <ee:transform doc:name="Map Error to Standard Response">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+
+var errorMapping = {
+    "APIKIT:BAD_REQUEST": { code: "ERR-400", status: 400, message: "Bad Request" },
+    "APIKIT:NOT_FOUND": { code: "ERR-404", status: 404, message: "Resource Not Found" },
+    "APIKIT:METHOD_NOT_ALLOWED": { code: "ERR-405", status: 405, message: "Method Not Allowed" },
+    "APIKIT:NOT_ACCEPTABLE": { code: "ERR-406", status: 406, message: "Not Acceptable" },
+    "APIKIT:UNSUPPORTED_MEDIA_TYPE": { code: "ERR-415", status: 415, message: "Unsupported Media Type" },
+    "HTTP:CONNECTIVITY": { code: "ERR-503", status: 503, message: "Service Unavailable" },
+    "HTTP:TIMEOUT": { code: "ERR-504", status: 504, message: "Gateway Timeout" },
+    "HTTP:UNAUTHORIZED": { code: "ERR-401", status: 401, message: "Unauthorized" },
+    "HTTP:FORBIDDEN": { code: "ERR-403", status: 403, message: "Forbidden" },
+    "HTTP:NOT_FOUND": { code: "ERR-404", status: 404, message: "Not Found" },
+    "APP:ORDER_NOT_FOUND": { code: "ERR-404", status: 404, message: "Order Not Found" },
+    "APP:VALIDATION_ERROR": { code: "ERR-400", status: 400, message: "Validation Error" }
+}
+
+var errorKey = error.errorType.namespace ++ ":" ++ error.errorType.identifier
+var mappedError = errorMapping[errorKey] default { code: "ERR-500", status: 500, message: "Internal Server Error" }
+---
+{
+    correlationId: vars.correlationId default correlationId default "N/A",
+    errorCode: mappedError.code,
+    message: mappedError.message ++ " - " ++ (error.description default "An unexpected error occurred"),
+    timestamp: now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"}
+}]]></ee:set-payload>
+            </ee:message>
+            <ee:variables>
+                <ee:set-variable variableName="httpStatus"><![CDATA[%dw 2.0
+output application/java
+
+var errorMapping = {
+    "APIKIT:BAD_REQUEST": 400,
+    "APIKIT:NOT_FOUND": 404,
+    "APIKIT:METHOD_NOT_ALLOWED": 405,
+    "APIKIT:NOT_ACCEPTABLE": 406,
+    "APIKIT:UNSUPPORTED_MEDIA_TYPE": 415,
+    "HTTP:CONNECTIVITY": 503,
+    "HTTP:TIMEOUT": 504,
+    "HTTP:UNAUTHORIZED": 401,
+    "HTTP:FORBIDDEN": 403,
+    "HTTP:NOT_FOUND": 404,
+    "APP:ORDER_NOT_FOUND": 404,
+    "APP:VALIDATION_ERROR": 400
+}
+
+var errorKey = error.errorType.namespace ++ ":" ++ error.errorType.identifier
+---
+errorMapping[errorKey] default 500]]></ee:set-variable>
+            </ee:variables>
+        </ee:transform>
+    </sub-flow>
+
+    <!-- HTTP Status Code Mapping Subflow -->
+    <sub-flow name="get-http-status-subflow" doc:name="Get HTTP Status Subflow">
+        <ee:transform doc:name="Determine HTTP Status">
+            <ee:variables>
+                <ee:set-variable variableName="httpStatus"><![CDATA[%dw 2.0
+output application/java
+
+var statusMapping = {
+    "APIKIT:BAD_REQUEST": 400,
+    "APIKIT:NOT_FOUND": 404,
+    "APIKIT:METHOD_NOT_ALLOWED": 405,
+    "APIKIT:NOT_ACCEPTABLE": 406,
+    "APIKIT:UNSUPPORTED_MEDIA_TYPE": 415,
+    "HTTP:CONNECTIVITY": 503,
+    "HTTP:TIMEOUT": 504,
+    "HTTP:UNAUTHORIZED": 401,
+    "HTTP:FORBIDDEN": 403,
+    "HTTP:NOT_FOUND": 404,
+    "APP:ORDER_NOT_FOUND": 404,
+    "APP:VALIDATION_ERROR": 400
+}
+
+var errorKey = error.errorType.namespace ++ ":" ++ error.errorType.identifier
+---
+statusMapping[errorKey] default 500]]></ee:set-variable>
+            </ee:variables>
+        </ee:transform>
+    </sub-flow>
+
+</mule>

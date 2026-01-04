@@ -1,0 +1,26 @@
+http:
+  host: "0.0.0.0"
+  port: "8081"
+  basePath: "/api"
+
+api:
+  id: "${api.id}"
+  name: "erp-order-system-api"
+  version: "v1"
+
+erp:
+  host: "${erp.host}"
+  port: "${erp.port}"
+  basePath: "/erp/v1"
+  connectionTimeout: "30000"
+  responseTimeout: "60000"
+
+objectstore:
+  entryTtl: "30"
+  entryTtlUnit: "MINUTES"
+  maxEntries: "1000"
+  expirationInterval: "5"
+  expirationIntervalUnit: "MINUTES"
+
+logging:
+  level: "INFO"

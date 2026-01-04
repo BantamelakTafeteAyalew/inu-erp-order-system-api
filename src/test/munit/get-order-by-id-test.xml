@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+      xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+      xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+        http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <munit:config name="get-order-by-id-test.xml"/>
+
+    <!-- Test: GET /orders/{orderId} - Success -->
+    <munit:test name="get-order-by-id-success-test" 
+                description="Test GET /orders/{orderId} returns order successfully"
+                doc:id="get-order-by-id-success">
+        
+        <munit:behavior>
+            <munit-tools:mock-when processor="http:request" doc:name="Mock ERP Get Order By ID">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref" whereValue="ERP_HTTP_Request_Config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[{
+                        'order_id': 'ORD-1001',
+                        'customer_id': 'C12345',
+                        'order_date': '2026-01-03T10:30:00Z',
+                        'status': 'Pending',
+                        'total_amount': 450.75,
+                        'currency': 'USD',
+                        'line_items': [
+                            {
+                                'item_id': 'ITEM-001',
+                                'desc': 'Laptop',
+                                'qty': 1,
+                                'unit_price': 450.75
+                            }
+                        ]
+                    }]" mediaType="application/json"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event doc:name="Set Request Event">
+                <munit:attributes value="#[{
+                    'method': 'GET',
+                    'requestPath': '/api/orders/ORD-1001',
+                    'queryParams': {},
+                    'uriParams': {
+                        'orderId': 'ORD-1001'
+                    },
+                    'headers': {
+                        'client_id': 'test-client-id',
+                        'client_secret': 'test-client-secret'
+                    }
+                }]"/>
+            </munit:set-event>
+            <flow-ref name="get-order-by-id-flow" doc:name="Call Get Order By ID Flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that expression="#[payload]" 
+                                      is="#[MunitTools::notNullValue()]" 
+                                      message="Payload should not be null"
+                                      doc:name="Assert Payload Not Null"/>
+            <munit-tools:assert-that expression="#[payload.orderId]" 
+                                      is="#[MunitTools::equalTo('ORD-1001')]" 
+                                      message="Order ID should be ORD-1001"
+                                      doc:name="Assert Order ID"/>
+            <munit-tools:assert-that expression="#[payload.customerId]" 
+                                      is="#[MunitTools::equalTo('C12345')]" 
+                                      message="Customer ID should be C12345"
+                                      doc:name="Assert Customer ID"/>
+            <munit-tools:assert-that expression="#[payload.status]" 
+                                      is="#[MunitTools::equalTo('Pending')]" 
+                                      message="Status should be Pending"
+                                      doc:name="Assert Status"/>
+            <munit-tools:assert-that expression="#[sizeOf(payload.lineItems)]" 
+                                      is="#[MunitTools::equalTo(1)]" 
+                                      message="Should have 1 line item"
+                                      doc:name="Assert Line Items Count"/>
+        </munit:validation>
+    </munit:test>
+
+    <!-- Test: GET /orders/{orderId} - Order Not Found -->
+    <munit:test name="get-order-by-id-not-found-test" 
+                description="Test GET /orders/{orderId} returns 404 when order not found"
+                doc:id="get-order-by-id-not-found"
+                expectedErrorType="APP:ORDER_NOT_FOUND">
+        
+        <munit:behavior>
+            <munit-tools:mock-when processor="http:request" doc:name="Mock ERP Empty Response">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref" whereValue="ERP_HTTP_Request_Config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[null]" mediaType="application/json"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event doc:name="Set Request Event">
+                <munit:attributes value="#[{
+                    'method': 'GET',
+                    'requestPath': '/api/orders/ORD-9999',
+                    'queryParams': {},
+                    'uriParams': {
+                        'orderId': 'ORD-9999'
+                    },
+                    'headers': {
+                        'client_id': 'test-client-id',
+                        'client_secret': 'test-client-secret'
+                    }
+                }]"/>
+            </munit:set-event>
+            <flow-ref name="get-order-by-id-flow" doc:name="Call Get Order By ID Flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <!-- Error is expected, validation passes if APP:ORDER_NOT_FOUND is thrown -->
+        </munit:validation>
+    </munit:test>
+
+    <!-- Test: GET /orders/{orderId} - ERP Timeout Error -->
+    <munit:test name="get-order-by-id-timeout-error-test" 
+                description="Test GET /orders/{orderId} handles ERP timeout error"
+                doc:id="get-order-by-id-timeout"
+                expectedErrorType="HTTP:TIMEOUT">
+        
+        <munit:behavior>
+            <munit-tools:mock-when processor="http:request" doc:name="Mock ERP Timeout">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref" whereValue="ERP_HTTP_Request_Config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:error typeId="HTTP:TIMEOUT"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event doc:name="Set Request Event">
+                <munit:attributes value="#[{
+                    'method': 'GET',
+                    'requestPath': '/api/orders/ORD-1001',
+                    'queryParams': {},
+                    'uriParams': {
+                        'orderId': 'ORD-1001'
+                    },
+                    'headers': {
+                        'client_id': 'test-client-id',
+                        'client_secret': 'test-client-secret'
+                    }
+                }]"/>
+            </munit:set-event>
+            <flow-ref name="get-order-by-id-flow" doc:name="Call Get Order By ID Flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <!-- Error is expected, validation passes if HTTP:TIMEOUT is thrown -->
+        </munit:validation>
+    </munit:test>
+
+    <!-- Test: GET /orders/{orderId} - Normalized Response Fields -->
+    <munit:test name="get-order-by-id-normalized-fields-test" 
+                description="Test GET /orders/{orderId} normalizes ERP response fields correctly"
+                doc:id="get-order-by-id-normalized">
+        
+        <munit:behavior>
+            <munit-tools:mock-when processor="http:request" doc:name="Mock ERP Response with Different Field Names">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref" whereValue="ERP_HTTP_Request_Config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[{
+                        'id': 'ORD-2001',
+                        'customer_id': 'C99999',
+                        'order_date': '2026-02-15T14:00:00Z',
+                        'status': 'Shipped',
+                        'total_amount': 1250.00,
+                        'currency': 'EUR',
+                        'line_items': [
+                            {
+                                'id': 'ITEM-100',
+                                'desc': 'Desktop Computer',
+                                'qty': 2,
+                                'unit_price': 625.00
+                            }
+                        ]
+                    }]" mediaType="application/json"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event doc:name="Set Request Event">
+                <munit:attributes value="#[{
+                    'method': 'GET',
+                    'requestPath': '/api/orders/ORD-2001',
+                    'queryParams': {},
+                    'uriParams': {
+                        'orderId': 'ORD-2001'
+                    },
+                    'headers': {
+                        'client_id': 'test-client-id',
+                        'client_secret': 'test-client-secret'
+                    }
+                }]"/>
+            </munit:set-event>
+            <flow-ref name="get-order-by-id-flow" doc:name="Call Get Order By ID Flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that expression="#[payload.orderId]" 
+                                      is="#[MunitTools::equalTo('ORD-2001')]" 
+                                      message="Order ID should be normalized from 'id' field"
+                                      doc:name="Assert Normalized Order ID"/>
+            <munit-tools:assert-that expression="#[payload.lineItems[0].itemId]" 
+                                      is="#[MunitTools::equalTo('ITEM-100')]" 
+                                      message="Item ID should be normalized from 'id' field"
+                                      doc:name="Assert Normalized Item ID"/>
+            <munit-tools:assert-that expression="#[payload.lineItems[0].description]" 
+                                      is="#[MunitTools::equalTo('Desktop Computer')]" 
+                                      message="Description should be normalized from 'desc' field"
+                                      doc:name="Assert Normalized Description"/>
+        </munit:validation>
+    </munit:test>
+
+</mule>

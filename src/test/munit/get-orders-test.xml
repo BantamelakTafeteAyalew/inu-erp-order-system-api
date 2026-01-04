@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+      xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+      xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+        http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <munit:config name="get-orders-test.xml"/>
+
+    <!-- Test: GET /orders - Success with orders returned -->
+    <munit:test name="get-orders-success-test" 
+                description="Test GET /orders returns list of orders successfully"
+                doc:id="get-orders-success">
+        
+        <munit:behavior>
+            <!-- Mock ERP HTTP Request -->
+            <munit-tools:mock-when processor="http:request" doc:name="Mock ERP Get Orders">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref" whereValue="ERP_HTTP_Request_Config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[[
+                        {
+                            'order_id': 'ORD-1001',
+                            'customer_id': 'C12345',
+                            'order_date': '2026-01-03T10:30:00Z',
+                            'status': 'Pending',
+                            'total_amount': 450.75,
+                            'currency': 'USD',
+                            'line_items': [
+                                {
+                                    'item_id': 'ITEM-001',
+                                    'desc': 'Laptop',
+                                    'qty': 1,
+                                    'unit_price': 450.75
+                                }
+                            ]
+                        },
+                        {
+                            'order_id': 'ORD-1002',
+                            'customer_id': 'C12346',
+                            'order_date': '2026-01-04T11:00:00Z',
+                            'status': 'Processing',
+                            'total_amount': 299.99,
+                            'currency': 'USD',
+                            'line_items': [
+                                {
+                                    'item_id': 'ITEM-002',
+                                    'desc': 'Monitor',
+                                    'qty': 1,
+                                    'unit_price': 299.99
+                                }
+                            ]
+                        }
+                    ]]" mediaType="application/json"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event doc:name="Set Request Event">
+                <munit:attributes value="#[{
+                    'method': 'GET',
+                    'requestPath': '/api/orders',
+                    'queryParams': {},
+                    'uriParams': {},
+                    'headers': {
+                        'client_id': 'test-client-id',
+                        'client_secret': 'test-client-secret'
+                    }
+                }]"/>
+            </munit:set-event>
+            <flow-ref name="get-orders-flow" doc:name="Call Get Orders Flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that expression="#[payload]" 
+                                      is="#[MunitTools::notNullValue()]" 
+                                      message="Payload should not be null"
+                                      doc:name="Assert Payload Not Null"/>
+            <munit-tools:assert-that expression="#[sizeOf(payload)]" 
+                                      is="#[MunitTools::equalTo(2)]" 
+                                      message="Should return 2 orders"
+                                      doc:name="Assert Order Count"/>
+            <munit-tools:assert-that expression="#[payload[0].orderId]" 
+                                      is="#[MunitTools::equalTo('ORD-1001')]" 
+                                      message="First order ID should be ORD-1001"
+                                      doc:name="Assert First Order ID"/>
+        </munit:validation>
+    </munit:test>
+
+    <!-- Test: GET /orders - Success with filter by customerId -->
+    <munit:test name="get-orders-with-customer-filter-test" 
+                description="Test GET /orders with customerId filter"
+                doc:id="get-orders-filter">
+        
+        <munit:behavior>
+            <munit-tools:mock-when processor="http:request" doc:name="Mock ERP Get Orders Filtered">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref" whereValue="ERP_HTTP_Request_Config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[[
+                        {
+                            'order_id': 'ORD-1001',
+                            'customer_id': 'C12345',
+                            'order_date': '2026-01-03T10:30:00Z',
+                            'status': 'Pending',
+                            'total_amount': 450.75,
+                            'currency': 'USD',
+                            'line_items': []
+                        }
+                    ]]" mediaType="application/json"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event doc:name="Set Request Event with Filter">
+                <munit:attributes value="#[{
+                    'method': 'GET',
+                    'requestPath': '/api/orders',
+                    'queryParams': {
+                        'customerId': 'C12345'
+                    },
+                    'uriParams': {},
+                    'headers': {
+                        'client_id': 'test-client-id',
+                        'client_secret': 'test-client-secret'
+                    }
+                }]"/>
+            </munit:set-event>
+            <flow-ref name="get-orders-flow" doc:name="Call Get Orders Flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that expression="#[sizeOf(payload)]" 
+                                      is="#[MunitTools::equalTo(1)]" 
+                                      message="Should return 1 order for customer C12345"
+                                      doc:name="Assert Filtered Order Count"/>
+            <munit-tools:assert-that expression="#[payload[0].customerId]" 
+                                      is="#[MunitTools::equalTo('C12345')]" 
+                                      message="Customer ID should match filter"
+                                      doc:name="Assert Customer ID"/>
+        </munit:validation>
+    </munit:test>
+
+    <!-- Test: GET /orders - Empty result -->
+    <munit:test name="get-orders-empty-result-test" 
+                description="Test GET /orders returns empty array when no orders found"
+                doc:id="get-orders-empty">
+        
+        <munit:behavior>
+            <munit-tools:mock-when processor="http:request" doc:name="Mock ERP Empty Response">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref" whereValue="ERP_HTTP_Request_Config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[[]]" mediaType="application/json"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event doc:name="Set Request Event">
+                <munit:attributes value="#[{
+                    'method': 'GET',
+                    'requestPath': '/api/orders',
+                    'queryParams': {},
+                    'uriParams': {},
+                    'headers': {
+                        'client_id': 'test-client-id',
+                        'client_secret': 'test-client-secret'
+                    }
+                }]"/>
+            </munit:set-event>
+            <flow-ref name="get-orders-flow" doc:name="Call Get Orders Flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that expression="#[payload]" 
+                                      is="#[MunitTools::notNullValue()]" 
+                                      message="Payload should not be null"
+                                      doc:name="Assert Payload Not Null"/>
+            <munit-tools:assert-that expression="#[sizeOf(payload)]" 
+                                      is="#[MunitTools::equalTo(0)]" 
+                                      message="Should return empty array"
+                                      doc:name="Assert Empty Array"/>
+        </munit:validation>
+    </munit:test>
+
+    <!-- Test: GET /orders - ERP Connectivity Error -->
+    <munit:test name="get-orders-erp-connectivity-error-test" 
+                description="Test GET /orders handles ERP connectivity error"
+                doc:id="get-orders-connectivity-error"
+                expectedErrorType="HTTP:CONNECTIVITY">
+        
+        <munit:behavior>
+            <munit-tools:mock-when processor="http:request" doc:name="Mock ERP Connectivity Error">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref" whereValue="ERP_HTTP_Request_Config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:error typeId="HTTP:CONNECTIVITY"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event doc:name="Set Request Event">
+                <munit:attributes value="#[{
+                    'method': 'GET',
+                    'requestPath': '/api/orders',
+                    'queryParams': {},
+                    'uriParams': {},
+                    'headers': {
+                        'client_id': 'test-client-id',
+                        'client_secret': 'test-client-secret'
+                    }
+                }]"/>
+            </munit:set-event>
+            <flow-ref name="get-orders-flow" doc:name="Call Get Orders Flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <!-- Error is expected, validation passes if error is thrown -->
+        </munit:validation>
+    </munit:test>
+
+</mule>

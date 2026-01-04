@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <!-- Create Order Implementation Flow -->
+    <flow name="create-order-flow" doc:name="Create Order Flow">
+        
+        <!-- Store incoming payload -->
+        <set-variable variableName="orderRequest" 
+                      value="#[payload]" 
+                      doc:name="Store Order Request"/>
+
+        <!-- Validate Order Request -->
+        <flow-ref name="validate-order-request-subflow" doc:name="Validate Order Request"/>
+
+        <!-- Transform to ERP Format -->
+        <flow-ref name="transform-to-erp-order-subflow" doc:name="Transform to ERP Format"/>
+
+        <!-- Log ERP Request -->
+        <flow-ref name="log-erp-request-subflow" doc:name="Log ERP Request"/>
+
+        <!-- Call ERP Backend to Create Order -->
+        <http:request method="POST" 
+                      config-ref="ERP_HTTP_Request_Config" 
+                      path="${erp.basePath}/orders"
+                      doc:name="Create Order in ERP">
+            <http:body><![CDATA[#[payload]]]></http:body>
+            <http:headers><![CDATA[#[{"Content-Type": "application/json"}]]]></http:headers>
+            <http:response-validator>
+                <http:success-status-code-validator values="200..299"/>
+            </http:response-validator>
+        </http:request>
+
+        <!-- Log ERP Response -->
+        <flow-ref name="log-erp-response-subflow" doc:name="Log ERP Response"/>
+
+        <!-- Set HTTP Status to 201 Created -->
+        <set-variable variableName="httpStatus" 
+                      value="#[201]" 
+                      doc:name="Set HTTP Status 201"/>
+
+        <!-- Transform Response -->
+        <ee:transform doc:name="Transform Create Response">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var order = payload
+---
+{
+    orderId: order.orderId default order.order_id default order.id default vars.orderRequest.orderId,
+    customerId: order.customerId default order.customer_id default vars.orderRequest.customerId,
+    orderDate: order.orderDate default order.order_date default vars.orderRequest.orderDate,
+    status: order.status default vars.orderRequest.status default "Pending",
+    totalAmount: order.totalAmount default order.total_amount default vars.orderRequest.totalAmount default 0,
+    currency: order.currency default vars.orderRequest.currency default "USD",
+    lineItems: (order.lineItems default order.line_items default vars.orderRequest.lineItems default []) map ((item) -> {
+        itemId: item.itemId default item.item_id default item.id,
+        description: item.description default item.desc default "",
+        quantity: item.quantity default item.qty default 0,
+        price: item.price default item.unit_price default 0
+    })
+}]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+
+        <logger level="INFO" 
+                message="#['Successfully created order: ' ++ (payload.orderId default 'N/A')]" 
+                doc:name="Log Success"/>
+
+    </flow>
+
+    <!-- Validate Order Request Subflow -->
+    <sub-flow name="validate-order-request-subflow" doc:name="Validate Order Request Subflow">
+        <choice doc:name="Validate Required Fields">
+            <when expression="#[vars.orderRequest.orderId == null or isEmpty(vars.orderRequest.orderId)]">
+                <raise-error type="APP:VALIDATION_ERROR" 
+                             description="orderId is required" 
+                             doc:name="Raise Validation Error - orderId"/>
+            </when>
+            <when expression="#[vars.orderRequest.customerId == null or isEmpty(vars.orderRequest.customerId)]">
+                <raise-error type="APP:VALIDATION_ERROR" 
+                             description="customerId is required" 
+                             doc:name="Raise Validation Error - customerId"/>
+            </when>
+            <otherwise>
+                <logger level="DEBUG" 
+                        message="Order request validation passed" 
+                        doc:name="Log Validation Passed"/>
+            </otherwise>
+        </choice>
+    </sub-flow>
+
+    <!-- Transform to ERP Order Format Subflow -->
+    <sub-flow name="transform-to-erp-order-subflow" doc:name="Transform to ERP Order Format Subflow">
+        <ee:transform doc:name="Transform to ERP Format">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var order = vars.orderRequest
+---
+{
+    order_id: order.orderId,
+    customer_id: order.customerId,
+    order_date: order.orderDate default now() as String {format: "yyyy-MM-dd'T'HH:mm:ss'Z'"},
+    status: order.status default "Pending",
+    total_amount: order.totalAmount default 0,
+    currency: order.currency default "USD",
+    line_items: (order.lineItems default []) map ((item) -> {
+        item_id: item.itemId,
+        desc: item.description,
+        qty: item.quantity default 0,
+        unit_price: item.price default 0
+    })
+}]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+    </sub-flow>
+
+</mule>

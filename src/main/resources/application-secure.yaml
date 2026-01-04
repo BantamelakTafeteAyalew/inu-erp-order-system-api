@@ -1,0 +1,8 @@
+erp:
+  clientId: "![encrypted-erp-client-id]"
+  clientSecret: "![encrypted-erp-client-secret]"
+
+anypoint:
+  platform:
+    clientId: "![encrypted-anypoint-client-id]"
+    clientSecret: "![encrypted-anypoint-client-secret]"

@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <!-- Update Order Implementation Flow -->
+    <flow name="update-order-flow" doc:name="Update Order Flow">
+        
+        <!-- Store URI parameter and payload -->
+        <set-variable variableName="orderId" 
+                      value="#[attributes.uriParams.orderId]" 
+                      doc:name="Set Order ID"/>
+        <set-variable variableName="updateRequest" 
+                      value="#[payload]" 
+                      doc:name="Store Update Request"/>
+
+        <!-- Validate Update Request -->
+        <flow-ref name="validate-update-request-subflow" doc:name="Validate Update Request"/>
+
+        <!-- First, verify the order exists -->
+        <flow-ref name="verify-order-exists-subflow" doc:name="Verify Order Exists"/>
+
+        <!-- Transform to ERP Update Format -->
+        <flow-ref name="transform-to-erp-update-subflow" doc:name="Transform to ERP Update Format"/>
+
+        <!-- Log ERP Request -->
+        <flow-ref name="log-erp-request-subflow" doc:name="Log ERP Request"/>
+
+        <!-- Call ERP Backend to Update Order -->
+        <http:request method="PATCH" 
+                      config-ref="ERP_HTTP_Request_Config" 
+                      path="#['${erp.basePath}/orders/' ++ vars.orderId]"
+                      doc:name="Update Order in ERP">
+            <http:body><![CDATA[#[payload]]]></http:body>
+            <http:headers><![CDATA[#[{"Content-Type": "application/json"}]]]></http:headers>
+            <http:response-validator>
+                <http:success-status-code-validator values="200..299"/>
+            </http:response-validator>
+        </http:request>
+
+        <!-- Log ERP Response -->
+        <flow-ref name="log-erp-response-subflow" doc:name="Log ERP Response"/>
+
+        <!-- Transform Response -->
+        <ee:transform doc:name="Transform Update Response">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var order = payload
+---
+{
+    orderId: order.orderId default order.order_id default vars.orderId,
+    customerId: order.customerId default order.customer_id,
+    orderDate: order.orderDate default order.order_date,
+    status: order.status default vars.updateRequest.status,
+    totalAmount: order.totalAmount default order.total_amount default 0,
+    currency: order.currency default "USD",
+    lineItems: (order.lineItems default order.line_items default []) map ((item) -> {
+        itemId: item.itemId default item.item_id default item.id,
+        description: item.description default item.desc default "",
+        quantity: item.quantity default item.qty default 0,
+        price: item.price default item.unit_price default 0
+    })
+}]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+
+        <logger level="INFO" 
+                message="#['Successfully updated order: ' ++ vars.orderId]" 
+                doc:name="Log Success"/>
+
+    </flow>
+
+    <!-- Validate Update Request Subflow -->
+    <sub-flow name="validate-update-request-subflow" doc:name="Validate Update Request Subflow">
+        <choice doc:name="Validate Update Payload">
+            <when expression="#[vars.updateRequest == null or isEmpty(vars.updateRequest)]">
+                <raise-error type="APP:VALIDATION_ERROR" 
+                             description="Update request body cannot be empty" 
+                             doc:name="Raise Validation Error - Empty Body"/>
+            </when>
+            <when expression="#[vars.updateRequest.status != null and not (vars.updateRequest.status default '' matches /^(Pending|Processing|Shipped|Completed|Cancelled)$/)]">
+                <raise-error type="APP:VALIDATION_ERROR" 
+                             description="Invalid status value. Must be one of: Pending, Processing, Shipped, Completed, Cancelled" 
+                             doc:name="Raise Validation Error - Invalid Status"/>
+            </when>
+            <otherwise>
+                <logger level="DEBUG" 
+                        message="Update request validation passed" 
+                        doc:name="Log Validation Passed"/>
+            </otherwise>
+        </choice>
+    </sub-flow>
+
+    <!-- Verify Order Exists Subflow -->
+    <sub-flow name="verify-order-exists-subflow" doc:name="Verify Order Exists Subflow">
+        <try doc:name="Try Get Order">
+            <http:request method="GET" 
+                          config-ref="ERP_HTTP_Request_Config" 
+                          path="#['${erp.basePath}/orders/' ++ vars.orderId]"
+                          doc:name="Check Order Exists in ERP">
+                <http:response-validator>
+                    <http:success-status-code-validator values="200..299"/>
+                </http:response-validator>
+            </http:request>
+            <choice doc:name="Check Response">
+                <when expression="#[payload == null or isEmpty(payload)]">
+                    <raise-error type="APP:ORDER_NOT_FOUND" 
+                                 description="#['Order with ID ' ++ vars.orderId ++ ' not found']" 
+                                 doc:name="Raise Order Not Found"/>
+                </when>
+                <otherwise>
+                    <logger level="DEBUG" 
+                            message="#['Order ' ++ vars.orderId ++ ' exists']" 
+                            doc:name="Log Order Exists"/>
+                </otherwise>
+            </choice>
+            <error-handler>
+                <on-error-propagate type="HTTP:NOT_FOUND" doc:name="On HTTP Not Found">
+                    <raise-error type="APP:ORDER_NOT_FOUND" 
+                                 description="#['Order with ID ' ++ vars.orderId ++ ' not found']" 
+                                 doc:name="Raise Order Not Found"/>
+                </on-error-propagate>
+            </error-handler>
+        </try>
+    </sub-flow>
+
+    <!-- Transform to ERP Update Format Subflow -->
+    <sub-flow name="transform-to-erp-update-subflow" doc:name="Transform to ERP Update Format Subflow">
+        <ee:transform doc:name="Transform to ERP Update Format">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var update = vars.updateRequest
+---
+{
+    (status: update.status) if update.status != null,
+    (total_amount: update.totalAmount) if update.totalAmount != null,
+    (currency: update.currency) if update.currency != null,
+    (line_items: (update.lineItems default []) map ((item) -> {
+        item_id: item.itemId,
+        desc: item.description,
+        qty: item.quantity,
+        unit_price: item.price
+    })) if update.lineItems != null
+}]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+    </sub-flow>
+
+</mule>

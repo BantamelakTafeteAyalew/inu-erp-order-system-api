@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+      xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+      xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+        http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <munit:config name="update-order-test.xml"/>
+
+    <!-- Test: PATCH /orders/{orderId} - Success -->
+    <munit:test name="update-order-success-test" 
+                description="Test PATCH /orders/{orderId} updates order successfully"
+                doc:id="update-order-success">
+        
+        <munit:behavior>
+            <!-- Mock ERP GET to verify order exists -->
+            <munit-tools:mock-when processor="http:request" doc:name="Mock ERP Requests">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref" whereValue="ERP_HTTP_Request_Config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[{
+                        'order_id': 'ORD-1001',
+                        'customer_id': 'C12345',
+                        'order_date': '2026-01-03T10:30:00Z',
+                        'status': 'Processing',
+                        'total_amount': 450.75,
+                        'currency': 'USD',
+                        'line_items': [
+                            {
+                                'item_id': 'ITEM-001',
+                                'desc': 'Laptop',
+                                'qty': 1,
+                                'unit_price': 450.75
+                            }
+                        ]
+                    }]" mediaType="application/json"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event doc:name="Set Request Event">
+                <munit:payload value="#[{
+                    'status': 'Processing'
+                }]" mediaType="application/json"/>
+                <munit:attributes value="#[{
+                    'method': 'PATCH',
+                    'requestPath': '/api/orders/ORD-1001',
+                    'queryParams': {},
+                    'uriParams': {
+                        'orderId': 'ORD-1001'
+                    },
+                    'headers': {
+                        'client_id': 'test-client-id',
+                        'client_secret': 'test-client-secret',
+                        'content-type': 'application/json'
+                    }
+                }]"/>
+            </munit:set-event>
+            <flow-ref name="update-order-flow" doc:name="Call Update Order Flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that expression="#[payload]" 
+                                      is="#[MunitTools::notNullValue()]" 
+                                      message="Payload should not be null"
+                                      doc:name="Assert Payload Not Null"/>
+            <munit-tools:assert-that expression="#[payload.orderId]" 
+                                      is="#[MunitTools::equalTo('ORD-1001')]" 
+                                      message="Order ID should be ORD-1001"
+                                      doc:name="Assert Order ID"/>
+            <munit-tools:assert-that expression="#[payload.status]" 
+                                      is="#[MunitTools::equalTo('Processing')]" 
+                                      message="Status should be updated to Processing"
+                                      doc:name="Assert Updated Status"/>
+        </munit:validation>
+    </munit:test>
+
+    <!-- Test: PATCH /orders/{orderId} - Order Not Found -->
+    <munit:test name="update-order-not-found-test" 
+                description="Test PATCH /orders/{orderId} returns 404 when order not found"
+                doc:id="update-order-not-found"
+                expectedErrorType="APP:ORDER_NOT_FOUND">
+        
+        <munit:behavior>
+            <munit-tools:mock-when processor="http:request" doc:name="Mock ERP Not Found">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref" whereValue="ERP_HTTP_Request_Config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[null]" mediaType="application/json"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event doc:name="Set Request Event">
+                <munit:payload value="#[{
+                    'status': 'Processing'
+                }]" mediaType="application/json"/>
+                <munit:attributes value="#[{
+                    'method': 'PATCH',
+                    'requestPath': '/api/orders/ORD-9999',
+                    'queryParams': {},
+                    'uriParams': {
+                        'orderId': 'ORD-9999'
+                    },
+                    'headers': {
+                        'client_id': 'test-client-id',
+                        'client_secret': 'test-client-secret',
+                        'content-type': 'application/json'
+                    }
+                }]"/>
+            </munit:set-event>
+            <flow-ref name="update-order-flow" doc:name="Call Update Order Flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <!-- Error is expected, validation passes if APP:ORDER_NOT_FOUND is thrown -->
+        </munit:validation>
+    </munit:test>
+
+    <!-- Test: PATCH /orders/{orderId} - Validation Error - Empty Body -->
+    <munit:test name="update-order-empty-body-test" 
+                description="Test PATCH /orders/{orderId} returns validation error when body is empty"
+                doc:id="update-order-empty-body"
+                expectedErrorType="APP:VALIDATION_ERROR">
+        
+        <munit:behavior>
+            <!-- No mock needed as validation should fail before HTTP call -->
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event doc:name="Set Request Event with Empty Body">
+                <munit:payload value="#[{}]" mediaType="application/json"/>
+                <munit:attributes value="#[{
+                    'method': 'PATCH',
+                    'requestPath': '/api/orders/ORD-1001',
+                    'queryParams': {},
+                    'uriParams': {
+                        'orderId': 'ORD-1001'
+                    },
+                    'headers': {
+                        'client_id': 'test-client-id',
+                        'client_secret': 'test-client-secret',
+                        'content-type': 'application/json'
+                    }
+                }]"/>
+            </munit:set-event>
+            <flow-ref name="update-order-flow" doc:name="Call Update Order Flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <!-- Error is expected, validation passes if APP:VALIDATION_ERROR is thrown -->
+        </munit:validation>
+    </munit:test>
+
+    <!-- Test: PATCH /orders/{orderId} - Validation Error - Invalid Status -->
+    <munit:test name="update-order-invalid-status-test" 
+                description="Test PATCH /orders/{orderId} returns validation error for invalid status"
+                doc:id="update-order-invalid-status"
+                expectedErrorType="APP:VALIDATION_ERROR">
+        
+        <munit:behavior>
+            <!-- No mock needed as validation should fail before HTTP call -->
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event doc:name="Set Request Event with Invalid Status">
+                <munit:payload value="#[{
+                    'status': 'InvalidStatus'
+                }]" mediaType="application/json"/>
+                <munit:attributes value="#[{
+                    'method': 'PATCH',
+                    'requestPath': '/api/orders/ORD-1001',
+                    'queryParams': {},
+                    'uriParams': {
+                        'orderId': 'ORD-1001'
+                    },
+                    'headers': {
+                        'client_id': 'test-client-id',
+                        'client_secret': 'test-client-secret',
+                        'content-type': 'application/json'
+                    }
+                }]"/>
+            </munit:set-event>
+            <flow-ref name="update-order-flow" doc:name="Call Update Order Flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <!-- Error is expected, validation passes if APP:VALIDATION_ERROR is thrown -->
+        </munit:validation>
+    </munit:test>
+
+    <!-- Test: PATCH /orders/{orderId} - Update Multiple Fields -->
+    <munit:test name="update-order-multiple-fields-test" 
+                description="Test PATCH /orders/{orderId} updates multiple fields"
+                doc:id="update-order-multiple-fields">
+        
+        <munit:behavior>
+            <munit-tools:mock-when processor="http:request" doc:name="Mock ERP Requests">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref" whereValue="ERP_HTTP_Request_Config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[{
+                        'order_id': 'ORD-1001',
+                        'customer_id': 'C12345',
+                        'order_date': '2026-01-03T10:30:00Z',
+                        'status': 'Shipped',
+                        'total_amount': 500.00,
+                        'currency': 'EUR',
+                        'line_items': []
+                    }]" mediaType="application/json"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event doc:name="Set Request Event">
+                <munit:payload value="#[{
+                    'status': 'Shipped',
+                    'totalAmount': 500.00,
+                    'currency': 'EUR'
+                }]" mediaType="application/json"/>
+                <munit:attributes value="#[{
+                    'method': 'PATCH',
+                    'requestPath': '/api/orders/ORD-1001',
+                    'queryParams': {},
+                    'uriParams': {
+                        'orderId': 'ORD-1001'
+                    },
+                    'headers': {
+                        'client_id': 'test-client-id',
+                        'client_secret': 'test-client-secret',
+                        'content-type': 'application/json'
+                    }
+                }]"/>
+            </munit:set-event>
+            <flow-ref name="update-order-flow" doc:name="Call Update Order Flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that expression="#[payload.status]" 
+                                      is="#[MunitTools::equalTo('Shipped')]" 
+                                      message="Status should be Shipped"
+                                      doc:name="Assert Status"/>
+            <munit-tools:assert-that expression="#[payload.totalAmount]" 
+                                      is="#[MunitTools::equalTo(500.00)]" 
+                                      message="Total amount should be 500.00"
+                                      doc:name="Assert Total Amount"/>
+            <munit-tools:assert-that expression="#[payload.currency]" 
+                                      is="#[MunitTools::equalTo('EUR')]" 
+                                      message="Currency should be EUR"
+                                      doc:name="Assert Currency"/>
+        </munit:validation>
+    </munit:test>
+
+    <!-- Test: PATCH /orders/{orderId} - ERP Connectivity Error -->
+    <munit:test name="update-order-erp-connectivity-error-test" 
+                description="Test PATCH /orders/{orderId} handles ERP connectivity error"
+                doc:id="update-order-connectivity-error"
+                expectedErrorType="HTTP:CONNECTIVITY">
+        
+        <munit:behavior>
+            <munit-tools:mock-when processor="http:request" doc:name="Mock ERP Connectivity Error">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute attributeName="config-ref" whereValue="ERP_HTTP_Request_Config"/>
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:error typeId="HTTP:CONNECTIVITY"/>
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event doc:name="Set Request Event">
+                <munit:payload value="#[{
+                    'status': 'Processing'
+                }]" mediaType="application/json"/>
+                <munit:attributes value="#[{
+                    'method': 'PATCH',
+                    'requestPath': '/api/orders/ORD-1001',
+                    'queryParams': {},
+                    'uriParams': {
+                        'orderId': 'ORD-1001'
+                    },
+                    'headers': {
+                        'client_id': 'test-client-id',
+                        'client_secret': 'test-client-secret',
+                        'content-type': 'application/json'
+                    }
+                }]"/>
+            </munit:set-event>
+            <flow-ref name="update-order-flow" doc:name="Call Update Order Flow"/>
+        </munit:execution>
+
+        <munit:validation>
+            <!-- Error is expected, validation passes if HTTP:CONNECTIVITY is thrown -->
+        </munit:validation>
+    </munit:test>
+
+</mule>
